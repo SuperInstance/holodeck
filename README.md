@@ -2,6 +2,12 @@
 
 *Wesley practices in the sim.*
 
+**What runs:** the six scenario generators, a keyword-and-pattern scorer, the
+logs and reports, and a mock mode that needs no model. **What is a sketch:** the
+score (it matches words; it cannot tell a right answer from a confident wrong one
+that uses the same words). **Not built here:** the distillation loop that would
+read the reflexes and failures.
+
 The holodeck is a lightweight Python-based simulation training environment where Wesley (Granite 3.1 2B via Ollama) practices real maritime tasks in a safe sandbox. No Roblox Studio required.
 
 ## Architecture
@@ -37,7 +43,7 @@ The holodeck is a lightweight Python-based simulation training environment where
 | **Radio Communication** | Given scenario, describe VHF procedure | Communications, distress protocols, DSC |
 
 Each task type has:
-- **Scenario generator** — produces varied instances with randomized parameters
+- **Scenario generator** — produces varied instances from a seed (`--seed`, default 0, so a repeated command gives the same scenarios)
 - **Evaluator** — scores responses on 4 dimensions (accuracy, specificity, reasoning, completeness)
 - **Difficulty curve** — easy → medium → hard, with escalating complexity
 
@@ -60,10 +66,16 @@ python -m holodeck.simulator --difficulty hard --tasks 5
 python -m holodeck.simulator --dry-run --tasks 10
 ```
 
+Python 3.10 or later. Only the dry run works without Ollama. Its mock response is
+built from each scenario's own answer and keywords, so its pass rate shows the
+plumbing works and says nothing about any model. Output goes to `output/`
+(set `HOLODECK_OUTPUT` to move it). The command exits 0 if any task passed, 1 if
+none did, 2 if the model could not be reached.
+
 ## How It Works
 
 1. **Scenario Generation** — The holodeck creates a randomized scenario for the task type
-2. **Wesley Attempt** — The scenario is sent to Granite via `ollama run`
+2. **Wesley Attempt** — The scenario is sent to Granite through the Ollama HTTP API, with `ollama run` as a fallback
 3. **Evaluation** — The response is scored on 4 dimensions:
    - **Accuracy** — Does the answer match the expected solution?
    - **Specificity** — Concrete details, numbers, technical terms
@@ -74,12 +86,12 @@ python -m holodeck.simulator --dry-run --tasks 10
 
 ## Integration with the Exocortex
 
-The holodeck feeds back into the distillation loop:
+The holodeck writes files for a distillation loop to feed on:
 
 - **Successful attempts** → `.nail` reflexes (compiled wisdom for future use)
-- **Failed attempts** → logged to `failures.jsonl` (the distillation loop targets these gaps)
-- **Session reports** → `reports/` (human-readable summary of training)
-- **Weakness map** → `weakness_map.json` (which task types Wesley handles well vs poorly)
+- **Failed attempts** → logged to `output/failures/<task_type>_failures.jsonl` (gaps for the loop to target)
+- **Sessions** → `output/sessions/`; `holodeck-report <session_file>` prints a human-readable summary
+- **Weakness map** → `output/weakness_map.json` (which task types Wesley handles well vs poorly)
 
 ## Ollama Configuration
 
@@ -96,7 +108,7 @@ ollama list
 Environment variables:
 - `OLLAMA_URL` — Ollama API endpoint (default: `http://localhost:11434/api/chat`)
 - `OLLAMA_MODEL` — Model name (default: `granite3.1-dense:2b`)
-- `OLLAMA_BIN` — Path to ollama binary for CLI fallback (default: `/home/eileen/.local/bin/ollama`)
+- `OLLAMA_BIN` — Path to ollama binary for CLI fallback (default: the `ollama` found on `PATH`)
 
 ## Testing
 

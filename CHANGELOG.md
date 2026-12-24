@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- An unreachable Ollama was scored as three kinds of wrong answer and written to
+  the failure log and weakness map. The session now stops and exits 2.
+- `OLLAMA_BIN` defaulted to one machine's home directory; it now uses `PATH`.
+- The `CI` workflow never installed the package and failed on `main`.
+
+### Fixed
 - **`mock_response()` reproducibility bug** — Used Python's built-in `hash()` to
   seed the random number generator in dry-run mode. Since Python randomizes string
   hashes per-process (`PYTHONHASHSEED`), the same scenario would produce different

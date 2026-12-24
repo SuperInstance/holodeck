@@ -18,6 +18,7 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -47,10 +48,14 @@ for d in [REFLEX_DIR, FAILURE_DIR, SESSION_DIR]:
 
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434/api/chat")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "granite3.1-dense:2b")
-OLLAMA_BIN = os.environ.get("OLLAMA_BIN", "/home/eileen/.local/bin/ollama")
+OLLAMA_BIN = os.environ.get("OLLAMA_BIN") or shutil.which("ollama") or "ollama"
 
 
 # ─── Data Structures ───────────────────────────────────────────
+
+
+class ModelUnavailableError(RuntimeError):
+    """Neither the Ollama API nor the CLI produced a response."""
 
 
 @dataclass
@@ -345,6 +350,10 @@ class HolodeckSimulator:
                 system_prompt=scenario["system_prompt"],
                 user_prompt=scenario["prompt"],
             )
+            # No model, no attempt: keep error text out of the failure log
+            # and the weakness map.
+            if response.startswith(("(Error:", "(CLI error:")):
+                raise ModelUnavailableError(response)
 
         eval_result = self.evaluator.evaluate(
             response=response,
@@ -409,7 +418,12 @@ class HolodeckSimulator:
                     diff = DIFFICULTIES[2]  # hard
 
             seed = seed_offset + i * 1009  # Prime-spaced seeds
-            result = self.run_single(tt, diff, seed)
+            try:
+                result = self.run_single(tt, diff, seed)
+            except ModelUnavailableError as err:
+                print(f"  Model unavailable: {err}", flush=True)
+                print("  Stopping. Start Ollama, or use --dry-run.", flush=True)
+                break
             results.append(result)
 
             # Print progress
@@ -515,6 +529,9 @@ def main():
         difficulty=args.difficulty,
         seed_offset=args.seed or 0,
     )
+
+    if not results and args.tasks > 0:
+        sys.exit(2)
 
     # Save session
     session_path = sim.save_session(results)
